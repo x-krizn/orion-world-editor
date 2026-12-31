@@ -1,0 +1,17 @@
+{
+  "name": "Orion World Editor",
+  "short_name": "Orion Editor",
+  "description": "Standalone world authoring utility for Project Orion featuring a color-coded ASCII room grid editor, topology and chunk layout planner, live world audit, and TypeScript module export.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1117",
+  "theme_color": "#0b1117",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230b1117' stroke='%23d99b26' stroke-width='6'/><text x='50' y='67' font-size='52' font-weight='700' text-anchor='middle' fill='%23d99b26' font-family='monospace'>O</text></svg>",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

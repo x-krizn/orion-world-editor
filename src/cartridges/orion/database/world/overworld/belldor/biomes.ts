@@ -1,0 +1,146 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { BiomeDefinition } from '../../../../types';
+import {
+  DEFAULT_BIOME_ENEMY_SPAWN_TYPES,
+  DEFAULT_BIOME_TILE_TYPES,
+} from '../../global/templates';
+
+/**
+ * Canonical database definition for `belldorBogBiome` (`M00 Belldor Toxic Marshes`, id `'belldor_bog'`, scope `'local'`) —
+ * Deep toxic marshlands littered with orbital impact debris, ruined monastery pylons, and armor-eating bog water.
+ */
+export const belldorBogBiome: BiomeDefinition = {
+  id: 'belldor_bog',
+  name: 'M00 Belldor Toxic Marshes',
+  scope: 'local',
+  world: 'Belldor (Camelot)',
+  description:
+    'Deep toxic marshlands littered with orbital impact debris, ruined monastery pylons, and armor-eating bog water.',
+  clusterTileSheetBase64: 'bog_tileset',
+  defaultClusterTerrain: 'dirt',
+  tileTypes: { ...DEFAULT_BIOME_TILE_TYPES },
+  enemySpawnTypes: { ...DEFAULT_BIOME_ENEMY_SPAWN_TYPES },
+  tileRules: {
+    corrosiveWater: true,
+    corrosiveDamagePerSec: 5.0,
+    mudSlowMultiplier: 0.62,
+    desyncPeriodSec: 3.5,
+    aetherMistDensity: 0.5,
+  },
+  tileAssets: {
+    groundPrimary: '#141d24',
+    groundSecondary: '#11181f',
+    mudColor: '#0f1716',
+    waterColor: '#0b0e18',
+    waterRippleColor: '#1f3430',
+    pylonTop: '#33414d',
+    pylonFront: '#151c24',
+    pylonTrim: '#475563',
+    shadow: 'rgba(2, 3, 10, 0.62)',
+    lightColor: '#5694b8',
+  },
+  lightColor: '#5694b8',
+  postProcess: {
+    ambientDarkness: 0.94,
+    bloomIntensity: 0.36,
+    weather: 'rain',
+    weatherIntensity: 0.65,
+    liquidReflection: true,
+    scanlines: false,
+  },
+};
+
+
+/**
+ * Canonical database definition for `camelotBorderTownBiome` (`Camelot Border Town Desync`, id `'camelot_border_town'`, scope `'local'`) —
+ * Half-ruined border settlement trapped in a temporal desynchronization loop between intact stone and shattered rubble.
+ */
+export const camelotBorderTownBiome: BiomeDefinition = {
+  id: 'camelot_border_town',
+  name: 'Camelot Border Town Desync',
+  scope: 'local',
+  world: 'Belldor (Camelot)',
+  description:
+    'Half-ruined border settlement trapped in a temporal desynchronization loop between intact stone and shattered rubble.',
+  clusterTileSheetBase64: 'bog_tileset',
+  defaultClusterTerrain: 'ruins',
+  tileTypes: { ...DEFAULT_BIOME_TILE_TYPES },
+  enemySpawnTypes: { ...DEFAULT_BIOME_ENEMY_SPAWN_TYPES },
+  tileRules: {
+    corrosiveWater: false,
+    corrosiveDamagePerSec: 0,
+    mudSlowMultiplier: 0.78,
+    desyncPeriodSec: 3.5,
+    aetherMistDensity: 0.35,
+  },
+  tileAssets: {
+    groundPrimary: '#1a2029',
+    groundSecondary: '#141921',
+    mudColor: '#10141b',
+    waterColor: '#0e131d',
+    waterRippleColor: '#242f3d',
+    pylonTop: '#475569',
+    pylonFront: '#1e2631',
+    pylonTrim: '#64748b',
+    shadow: 'rgba(2, 3, 10, 0.64)',
+    lightColor: '#d97706',
+  },
+  lightColor: '#d97706',
+  postProcess: {
+    ambientDarkness: 0.95,
+    bloomIntensity: 0.36,
+    weather: 'aether_mist',
+    weatherIntensity: 0.65,
+    liquidReflection: true,
+    scanlines: false,
+  },
+};
+
+/**
+ * Canonical database definition for `camelotWaygateSanctumBiome` (`Camelot Subterranean Waygate Vault`, id `'camelot_waygate_sanctum'`, scope `'local'`) —
+ * Ancient subterranean sanctum housing a Colossal Waygate that reads the pilot’s ætheric signature across the Sea of Æther.
+ */
+export const camelotWaygateSanctumBiome: BiomeDefinition = {
+  id: 'camelot_waygate_sanctum',
+  name: 'Camelot Subterranean Waygate Vault',
+  scope: 'local',
+  world: 'Belldor (Camelot)',
+  description:
+    'Ancient subterranean sanctum housing a Colossal Waygate that reads the pilot’s ætheric signature across the Sea of Æther.',
+  clusterTileSheetBase64: 'bog_tileset',
+  defaultClusterTerrain: 'ruins',
+  tileTypes: { ...DEFAULT_BIOME_TILE_TYPES },
+  enemySpawnTypes: { ...DEFAULT_BIOME_ENEMY_SPAWN_TYPES },
+  tileRules: {
+    corrosiveWater: false,
+    corrosiveDamagePerSec: 0,
+    mudSlowMultiplier: 0.85,
+    desyncPeriodSec: 3.0,
+    aetherMistDensity: 0.75,
+  },
+  tileAssets: {
+    groundPrimary: '#111624',
+    groundSecondary: '#0c101b',
+    mudColor: '#080b14',
+    waterColor: '#091e2e',
+    waterRippleColor: '#1e5b7a',
+    pylonTop: '#2b6cb0',
+    pylonFront: '#121926',
+    pylonTrim: '#4a8bb8',
+    shadow: 'rgba(2, 3, 10, 0.68)',
+    lightColor: '#38bdf8',
+  },
+  lightColor: '#38bdf8',
+  postProcess: {
+    ambientDarkness: 0.96,
+    bloomIntensity: 0.4,
+    weather: 'aether_mist',
+    weatherIntensity: 0.75,
+    liquidReflection: true,
+    scanlines: false,
+  },
+};

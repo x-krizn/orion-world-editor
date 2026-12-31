@@ -1,0 +1,55 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { BiomeDefinition } from '../../../../types';
+import {
+  DEFAULT_BIOME_ENEMY_SPAWN_TYPES,
+  DEFAULT_BIOME_TILE_TYPES,
+} from '../../global/templates';
+
+/**
+ * Canonical database definition for `tyrranusColosseumOutpostBiome` (`Tyrranus Marble Gatehead`, id `'tyrranus_colosseum_outpost'`, scope `'local'`) —
+ * Imperial marble causeways and crimson-lit legionnaire bastions on the aligned world of Tyrranus.
+ */
+export const tyrranusColosseumOutpostBiome: BiomeDefinition = {
+  id: 'tyrranus_colosseum_outpost',
+  name: 'Tyrranus Marble Gatehead',
+  scope: 'local',
+  world: 'Tyrranus (Rome)',
+  description:
+    'Imperial marble causeways and crimson-lit legionnaire bastions on the aligned world of Tyrranus.',
+  clusterTileSheetBase64: 'ruins_tileset',
+  defaultClusterTerrain: 'ruins',
+  tileTypes: { ...DEFAULT_BIOME_TILE_TYPES },
+  enemySpawnTypes: { ...DEFAULT_BIOME_ENEMY_SPAWN_TYPES },
+  tileRules: {
+    corrosiveWater: false,
+    corrosiveDamagePerSec: 0,
+    mudSlowMultiplier: 0.8,
+    desyncPeriodSec: 3.5,
+    aetherMistDensity: 0.25,
+  },
+  tileAssets: {
+    groundPrimary: '#362b2e',
+    groundSecondary: '#2b2225',
+    mudColor: '#1f181b',
+    waterColor: '#3b1c24',
+    waterRippleColor: '#f43f5e',
+    pylonTop: '#9f1239',
+    pylonFront: '#4c0519',
+    pylonTrim: '#fbbf24',
+    shadow: 'rgba(0, 0, 0, 0.45)',
+    lightColor: '#fb7185',
+  },
+  lightColor: '#fb7185',
+  postProcess: {
+    ambientDarkness: 0.93,
+    bloomIntensity: 0.35,
+    weather: 'aether_mist',
+    weatherIntensity: 0.35,
+    liquidReflection: true,
+    scanlines: false,
+  },
+};

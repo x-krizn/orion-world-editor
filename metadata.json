@@ -1,0 +1,8 @@
+{
+  "name": "orion world editor",
+  "description": "Imported from GitHub: x-krizn/minuteman-v-2.  ",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
