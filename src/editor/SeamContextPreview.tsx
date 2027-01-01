@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
-import { getCellVisual } from './palette';
+import { getCellVisual, type GlyphOverridesLike } from './palette';
 import type { ComposedWorldLayer, PlacedRoomRect } from './worldComposer';
 
 interface SeamContextPreviewProps {
@@ -13,6 +13,7 @@ interface SeamContextPreviewProps {
   room: PlacedRoomRect;
   liveLines: string[];
   padTiles?: number;
+  glyphOverrides?: GlyphOverridesLike;
   className?: string;
 }
 
@@ -21,6 +22,7 @@ export function SeamContextPreview({
   room,
   liveLines,
   padTiles = 10,
+  glyphOverrides,
   className = '',
 }: SeamContextPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -79,12 +81,12 @@ export function SeamContextPreview({
         fg[code] = '';
         continue;
       }
-      const visual = getCellVisual(String.fromCharCode(code));
+      const visual = getCellVisual(String.fromCharCode(code), undefined, glyphOverrides);
       bg[code] = visual.bg;
       fg[code] = visual.fg;
     }
     return { bg, fg };
-  }, []);
+  }, [glyphOverrides]);
 
   const liveStats = useMemo(() => {
     const h = Math.max(1, liveLines.length);
@@ -187,13 +189,19 @@ export function SeamContextPreview({
       const x = offsetX + (col - winX0) * cellSize;
       const y = offsetY + (row - winY0) * cellSize;
       if (x + cellSize < -2 || y + cellSize < -2 || x > vw + 2 || y > vh + 2) return;
-      const bgColor = code < 128 ? bg[code] : '#401424';
+      const bgColor =
+        code < 128
+          ? bg[code]
+          : getCellVisual(String.fromCharCode(code), undefined, glyphOverrides).bg;
       if (bgColor) {
         ctx.fillStyle = bgColor;
         ctx.fillRect(x, y, cellSize + 0.25, cellSize + 0.25);
       }
       if (drawGlyphs) {
-        const fgColor = code < 128 ? fg[code] : '#ff6b9a';
+        const fgColor =
+          code < 128
+            ? fg[code]
+            : getCellVisual(String.fromCharCode(code), undefined, glyphOverrides).fg;
         ctx.fillStyle = fgColor;
         ctx.fillText(String.fromCharCode(code), x + cellSize * 0.5, y + cellSize * 0.5);
       }

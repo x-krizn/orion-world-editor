@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePanZoomGestures, type PanState } from './hooks/usePanZoomGestures';
-import { getCellVisual } from './palette';
+import { getCellVisual, type GlyphOverridesLike } from './palette';
 import type { ComposedWorldLayer, PlacedRoomRect } from './worldComposer';
 
 interface AsciiWorldCanvasProps {
@@ -17,6 +17,7 @@ interface AsciiWorldCanvasProps {
   selectedRoomKey: string | null;
   selectedRoomCoord?: string | null;
   interactionMode?: 'pan' | 'move';
+  glyphOverrides?: GlyphOverridesLike;
   setPan: React.Dispatch<React.SetStateAction<PanState>>;
   setZoom: React.Dispatch<React.SetStateAction<number>>;
   onSelectRoom: (room: PlacedRoomRect | null) => void;
@@ -48,6 +49,7 @@ export function AsciiWorldCanvas({
   selectedRoomKey,
   selectedRoomCoord = null,
   interactionMode = 'pan',
+  glyphOverrides,
   setPan,
   setZoom,
   onSelectRoom,
@@ -93,12 +95,12 @@ export function AsciiWorldCanvas({
         fg[code] = '';
         continue;
       }
-      const visual = getCellVisual(String.fromCharCode(code));
+      const visual = getCellVisual(String.fromCharCode(code), undefined, glyphOverrides);
       bg[code] = visual.bg;
       fg[code] = visual.fg;
     }
     return { bg, fg };
-  }, []);
+  }, [glyphOverrides]);
 
   const hitTestRoom = (clientX: number, clientY: number): PlacedRoomRect | null => {
     const el = containerRef.current;
@@ -356,7 +358,10 @@ export function AsciiWorldCanvas({
         for (let c = startCol; c <= endCol; c++) {
           const code = cells[rowBase + c];
           if (code === 0 || code === 32) continue;
-          const color = code < 128 ? bg[code] : '#401424';
+          const color =
+            code < 128
+              ? bg[code]
+              : getCellVisual(String.fromCharCode(code), undefined, glyphOverrides).bg;
           if (!color) continue;
           if (color !== lastFill) {
             ctx.fillStyle = color;
@@ -381,7 +386,10 @@ export function AsciiWorldCanvas({
           for (let c = startCol; c <= endCol; c++) {
             const code = cells[rowBase + c];
             if (code === 0 || code === 32) continue;
-            const color = code < 128 ? fg[code] : '#ff6b9a';
+            const color =
+              code < 128
+                ? fg[code]
+                : getCellVisual(String.fromCharCode(code), undefined, glyphOverrides).fg;
             if (color !== lastFg) {
               ctx.fillStyle = color;
               lastFg = color;

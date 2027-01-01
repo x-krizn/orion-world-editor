@@ -5,12 +5,19 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   Copy,
+  Delete,
   Link2,
   Minus,
+  Palette,
   Plus,
   Replace,
   RotateCcw,
@@ -20,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { AetherCardinalDir } from '../cartridges/orion/types';
 import type { WorldDraftState } from './draftStore';
+import { getQuickInsertGlyphs } from './palette';
 import { ReplaceRoomPicker, type PickerSelectionResult } from './ReplaceRoomPicker';
 import { SeamContextPreview } from './SeamContextPreview';
 import type { ComposedWorldLayer, PlacedRoomRect } from './worldComposer';
@@ -48,10 +56,10 @@ interface RoomTextEditorProps {
   onResetPosition?: (roomKey: string) => void;
   onAddAdjacentRoom?: (parent: PlacedRoomRect, result: PickerSelectionResult) => void;
   onAttachInstance?: (parent: PlacedRoomRect, result: PickerSelectionResult) => void;
+  onOpenGlyphLibrary?: () => void;
+  shortcutsDisabled?: boolean;
   onClose: () => void;
 }
-
-const QUICK_CHARS = ['#', '.', ',', ':', ';', '~', 'P', '/', 'G', 'C', 'V', 'L', 'A', 'E', 'K', 'o', 'N'];
 
 function readCellChar(layer: ComposedWorldLayer, col: number, row: number): string {
   if (col < 0 || row < 0 || col >= layer.width || row >= layer.height) return ' ';
@@ -76,11 +84,14 @@ export function RoomTextEditor({
   onResetPosition,
   onAddAdjacentRoom,
   onAttachInstance,
+  onOpenGlyphLibrary,
+  shortcutsDisabled = false,
   onClose,
 }: RoomTextEditorProps) {
   const initialText = useMemo(() => initialGrid.join('\n'), [initialGrid]);
   const [text, setText] = useState(initialText);
   const [copied, setCopied] = useState(false);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [pickerMode, setPickerMode] = useState<'replace' | 'adjacent' | 'instance' | null>(null);
@@ -89,7 +100,10 @@ export function RoomTextEditor({
   const [borderPad, setBorderPad] = useState<4 | 8>(4);
   const [mobilePane, setMobilePane] = useState<'text' | 'seam'>('text');
 
+  const quickGlyphs = useMemo(() => getQuickInsertGlyphs(drafts.glyphs), [drafts.glyphs]);
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const preferredColRef = useRef<number | null>(null);
   const northRef = useRef<HTMLPreElement>(null);
   const southRef = useRef<HTMLPreElement>(null);
   const westRef = useRef<HTMLPreElement>(null);
@@ -162,21 +176,95 @@ export function RoomTextEditor({
 
   const isDirty = text !== initialText;
 
-  const insertCharAtCursor = (ch: string) => {
+  const insertTextAtCursor = (chunk: string) => {
+    preferredColRef.current = null;
     const el = textareaRef.current;
     if (!el) {
-      setText((prev) => prev + ch);
+      setText((prev) => prev + chunk);
       return;
     }
     const start = el.selectionStart ?? text.length;
     const end = el.selectionEnd ?? start;
-    const next = text.slice(0, start) + ch + text.slice(end);
+    const next = text.slice(0, start) + chunk + text.slice(end);
     setText(next);
     setConfirmDiscard(false);
     requestAnimationFrame(() => {
       el.focus();
-      el.setSelectionRange(start + ch.length, start + ch.length);
+      const pos = start + chunk.length;
+      el.setSelectionRange(pos, pos);
     });
+  };
+
+  const handleBackspace = () => {
+    preferredColRef.current = null;
+    const el = textareaRef.current;
+    if (!el) {
+      setText((prev) => prev.slice(0, -1));
+      return;
+    }
+    const start = el.selectionStart ?? text.length;
+    const end = el.selectionEnd ?? start;
+    if (start === end && start === 0) {
+      el.focus();
+      return;
+    }
+    const deleteFrom = start === end ? start - 1 : start;
+    const next = text.slice(0, deleteFrom) + text.slice(end);
+    setText(next);
+    setConfirmDiscard(false);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(deleteFrom, deleteFrom);
+    });
+  };
+
+  const handleMoveCursor = (dir: 'left' | 'right' | 'up' | 'down') => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const cur =
+      dir === 'left' || dir === 'up'
+        ? (el.selectionStart ?? text.length)
+        : (el.selectionEnd ?? text.length);
+
+    let nextPos = cur;
+    if (dir === 'left') {
+      preferredColRef.current = null;
+      nextPos = Math.max(0, cur - 1);
+    } else if (dir === 'right') {
+      preferredColRef.current = null;
+      nextPos = Math.min(text.length, cur + 1);
+    } else {
+      const lineStart = text.lastIndexOf('\n', cur - 1) + 1;
+      const curCol = cur - lineStart;
+      const targetCol = preferredColRef.current ?? curCol;
+      preferredColRef.current = targetCol;
+
+      if (dir === 'up') {
+        if (lineStart === 0) {
+          nextPos = 0;
+        } else {
+          const prevLineEnd = lineStart - 1;
+          const prevLineStart = text.lastIndexOf('\n', prevLineEnd - 1) + 1;
+          const prevLen = prevLineEnd - prevLineStart;
+          nextPos = prevLineStart + Math.min(targetCol, prevLen);
+        }
+      } else {
+        const lineEndRaw = text.indexOf('\n', cur);
+        if (lineEndRaw === -1) {
+          nextPos = text.length;
+        } else {
+          const nextLineStart = lineEndRaw + 1;
+          const nextLineEndRaw = text.indexOf('\n', nextLineStart);
+          const nextLineEnd = nextLineEndRaw === -1 ? text.length : nextLineEndRaw;
+          const nextLen = nextLineEnd - nextLineStart;
+          nextPos = nextLineStart + Math.min(targetCol, nextLen);
+        }
+      }
+    }
+
+    el.focus();
+    el.setSelectionRange(nextPos, nextPos);
+    handleTextareaScroll();
   };
 
   const handleApply = () => {
@@ -220,6 +308,18 @@ export function RoomTextEditor({
     }
   };
 
+  const handlePaste = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip) {
+        insertTextAtCursor(clip.replace(/\r\n/g, '\n'));
+      }
+    } catch {
+      setPasteNotice('Paste blocked');
+      setTimeout(() => setPasteNotice(null), 1600);
+    }
+  };
+
   const handleRequestClose = () => {
     if (pickerMode) {
       setPickerMode(null);
@@ -233,6 +333,7 @@ export function RoomTextEditor({
   };
 
   useEffect(() => {
+    if (shortcutsDisabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') handleRequestClose();
       if (!pickerMode && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -400,25 +501,6 @@ export function RoomTextEditor({
           </span>
         </div>
 
-        {/* Quick-insert tile characters */}
-        <div
-          className={`${
-            mobilePane === 'text' ? 'flex' : 'hidden lg:flex'
-          } items-center gap-1.5 px-4 py-2 overflow-x-auto border-b border-[#1e293b] bg-[#0d141d] shrink-0`}
-        >
-          {QUICK_CHARS.map((ch) => (
-            <button
-              key={ch}
-              type="button"
-              onClick={() => insertCharAtCursor(ch)}
-              className="min-h-[38px] min-w-[38px] lg:min-h-[30px] lg:min-w-[30px] rounded border border-[#1e293b] bg-[#141e2b] font-mono text-base font-normal text-[#e6edf3] hover:border-[#d99b26] hover:text-[#d99b26] active:scale-95 transition-colors shrink-0"
-              title={`Insert '${ch}'`}
-            >
-              {ch}
-            </button>
-          ))}
-        </div>
-
         {/* Body */}
         <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-2.5 overflow-hidden">
           {/* Desktop collapsible seam preview header */}
@@ -446,6 +528,7 @@ export function RoomTextEditor({
               room={room}
               liveLines={lines}
               padTiles={10}
+              glyphOverrides={drafts.glyphs}
               className={
                 mobilePane === 'seam'
                   ? 'flex-1 min-h-0 flex lg:flex-none lg:h-[210px] lg:shrink-0'
@@ -591,8 +674,17 @@ export function RoomTextEditor({
                   ref={textareaRef}
                   value={text}
                   onChange={(e) => {
+                    preferredColRef.current = null;
                     setText(e.target.value);
                     setConfirmDiscard(false);
+                  }}
+                  onClick={() => {
+                    preferredColRef.current = null;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                      preferredColRef.current = null;
+                    }
                   }}
                   onScroll={handleTextareaScroll}
                   spellCheck={false}
@@ -639,8 +731,17 @@ export function RoomTextEditor({
                 ref={textareaRef}
                 value={text}
                 onChange={(e) => {
+                  preferredColRef.current = null;
                   setText(e.target.value);
                   setConfirmDiscard(false);
+                }}
+                onClick={() => {
+                  preferredColRef.current = null;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    preferredColRef.current = null;
+                  }
                 }}
                 spellCheck={false}
                 autoCorrect="off"
@@ -675,37 +776,143 @@ export function RoomTextEditor({
           )}
         </div>
 
-        {/* Footer actions */}
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-[#1e293b] bg-[#0d141d] shrink-0">
-          <div className="flex items-center gap-2">
+        {/* Map glyphs bar directly above controls */}
+        <div
+          className={`${
+            mobilePane === 'text' ? 'flex' : 'hidden lg:flex'
+          } items-center gap-1.5 px-3 sm:px-4 py-2 overflow-x-auto border-t border-[#1e293b] bg-[#0d141d] shrink-0`}
+          aria-label="Map glyphs"
+        >
+          {quickGlyphs.map((g) => (
+            <button
+              key={g.char}
+              type="button"
+              onClick={() => insertTextAtCursor(g.char)}
+              className="min-h-[36px] min-w-[36px] lg:min-h-[30px] lg:min-w-[30px] rounded border font-mono text-base font-normal hover:ring-1 hover:ring-[#d99b26] active:scale-95 transition-all shrink-0"
+              style={{
+                backgroundColor: g.bg,
+                color: g.fg,
+                borderColor: g.border ?? '#1e293b',
+              }}
+              title={`${g.label} ('${g.char}')`}
+              aria-label={`Insert ${g.label}`}
+            >
+              {g.char}
+            </button>
+          ))}
+          {onOpenGlyphLibrary && (
+            <button
+              type="button"
+              onClick={onOpenGlyphLibrary}
+              className="min-h-[36px] min-w-[36px] lg:min-h-[30px] lg:min-w-[30px] inline-flex items-center justify-center rounded border border-[#1e293b] bg-[#141e2b] text-[#8b9bb0] hover:text-[#d99b26] hover:border-[#d99b26]/70 transition-colors shrink-0 ml-auto"
+              title="Open ASCII Glyph Library"
+              aria-label="Open ASCII Glyph Library"
+            >
+              <Palette className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Footer controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-t border-[#1e293b] bg-[#0a0f16] shrink-0">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handleCopy}
-              className="min-h-[42px] lg:min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#1e293b] bg-[#141e2b] text-xs font-medium text-[#e6edf3] hover:bg-[#1b2838] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[36px] min-w-[36px] lg:min-h-[34px] lg:min-w-[34px] inline-flex items-center justify-center rounded-md border border-[#1e293b] bg-[#141e2b] text-[#e6edf3] hover:border-[#d99b26]/70 hover:bg-[#1b2838] transition-colors shrink-0"
+              title={copied ? 'Copied' : 'Copy room ASCII'}
+              aria-label={copied ? 'Copied' : 'Copy room ASCII'}
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#4ade80]" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? <Check className="w-4 h-4 text-[#4ade80]" /> : <Copy className="w-4 h-4" />}
             </button>
+            <button
+              type="button"
+              onClick={handlePaste}
+              className="min-h-[36px] min-w-[36px] lg:min-h-[34px] lg:min-w-[34px] inline-flex items-center justify-center rounded-md border border-[#1e293b] bg-[#141e2b] text-[#e6edf3] hover:border-[#d99b26]/70 hover:bg-[#1b2838] transition-colors shrink-0"
+              title="Paste at cursor"
+              aria-label="Paste at cursor"
+            >
+              <ClipboardPaste className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleBackspace}
+              className="min-h-[36px] min-w-[36px] lg:min-h-[34px] lg:min-w-[34px] inline-flex items-center justify-center rounded-md border border-[#1e293b] bg-[#141e2b] text-[#e6edf3] hover:border-[#d99b26]/70 hover:bg-[#1b2838] transition-colors shrink-0"
+              title="Backspace"
+              aria-label="Backspace"
+            >
+              <Delete className="w-4 h-4" />
+            </button>
+
+            <div className="w-px h-5 bg-[#1e293b] mx-1" aria-hidden="true" />
+
+            <div className="flex items-center gap-0.5" role="group" aria-label="Cursor arrows">
+              <button
+                type="button"
+                onClick={() => handleMoveCursor('left')}
+                className="min-h-[36px] min-w-[32px] lg:min-h-[34px] lg:min-w-[32px] inline-flex items-center justify-center rounded-md border border-[#1e293b] bg-[#141e2b] text-[#cbd5e1] hover:text-[#e6edf3] hover:border-[#d99b26]/70 active:scale-95 transition-colors"
+                title="Move cursor left"
+                aria-label="Move cursor left"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleMoveCursor('up')}
+                className="min-h-[36px] min-w-[32px] lg:min-h-[34px] lg:min-w-[32px] inline-flex items-center justify-center rounded-md border border-[#1e293b] bg-[#141e2b] text-[#cbd5e1] hover:text-[#e6edf3] hover:border-[#d99b26]/70 active:scale-95 transition-colors"
+                title="Move cursor up"
+                aria-label="Move cursor up"
+              >
+                <ArrowUp className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleMoveCursor('down')}
+                className="min-h-[36px] min-w-[32px] lg:min-h-[34px] lg:min-w-[32px] inline-flex items-center justify-center rounded-md border border-[#1e293b] bg-[#141e2b] text-[#cbd5e1] hover:text-[#e6edf3] hover:border-[#d99b26]/70 active:scale-95 transition-colors"
+                title="Move cursor down"
+                aria-label="Move cursor down"
+              >
+                <ArrowDown className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleMoveCursor('right')}
+                className="min-h-[36px] min-w-[32px] lg:min-h-[34px] lg:min-w-[32px] inline-flex items-center justify-center rounded-md border border-[#1e293b] bg-[#141e2b] text-[#cbd5e1] hover:text-[#e6edf3] hover:border-[#d99b26]/70 active:scale-95 transition-colors"
+                title="Move cursor right"
+                aria-label="Move cursor right"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {pasteNotice && (
+              <span className="ml-1.5 text-[11px] text-[#f87171] whitespace-nowrap">
+                {pasteNotice}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 ml-auto shrink-0">
             {isModified && (
               <button
                 type="button"
                 onClick={handleRevert}
-                className="min-h-[42px] lg:min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#1e293b] bg-[#141e2b] text-xs font-medium text-[#8b9bb0] hover:text-[#e6edf3] hover:bg-[#1b2838] transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[36px] lg:min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-md border border-[#1e293b] bg-[#141e2b] text-xs font-medium text-[#8b9bb0] hover:text-[#e6edf3] hover:bg-[#1b2838] transition-colors whitespace-nowrap shrink-0"
+                title="Revert room to baseline"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Revert
+                <span className="hidden sm:inline">Revert</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleApply}
+              disabled={!isDirty && isModified}
+              className="min-h-[36px] lg:min-h-[34px] px-4 rounded-md bg-[#d99b26] text-[#0b1117] text-xs font-semibold hover:bg-[#e5aa3b] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+            >
+              Apply
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handleApply}
-            disabled={!isDirty && isModified}
-            className="min-h-[42px] lg:min-h-[36px] px-5 rounded-md bg-[#d99b26] text-[#0b1117] text-xs font-semibold hover:bg-[#e5aa3b] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-          >
-            Apply
-          </button>
         </div>
       </aside>
 

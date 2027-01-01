@@ -36,6 +36,26 @@ export interface AttachedInstanceRecord {
   offsetY?: number;
 }
 
+export type PaletteGroupKey = 'terrain' | 'walls' | 'props' | 'spawns';
+
+export interface GlyphLibraryEntry {
+  char: string;
+  label: string;
+  group: PaletteGroupKey;
+  bg: string;
+  fg: string;
+  border?: string;
+  shortHint?: string;
+  quickInsert?: boolean;
+}
+
+export interface GlyphLibraryOverrides {
+  /** Added or modified glyph entries keyed by single character. */
+  entries: Record<string, GlyphLibraryEntry>;
+  /** Soft-removed built-in glyph characters. */
+  removed: Record<string, true>;
+}
+
 export interface WorldDraftState {
   /** Overrides for authored rooms (`coord`), global templates (`global:...`), bog chunks, landmarks, stair prefabs (`stair:...`), and custom rooms. */
   rooms: Record<string, string[]>;
@@ -49,6 +69,12 @@ export interface WorldDraftState {
   roomPositions: Record<string, RoomPositionOverride>;
   /** Instances / dungeons / arenas attached to parent rooms. */
   attachedInstances: Record<string, AttachedInstanceRecord[]>;
+  /** Added, modified, or soft-removed ASCII glyph definitions. */
+  glyphs: GlyphLibraryOverrides;
+}
+
+export function emptyGlyphOverrides(): GlyphLibraryOverrides {
+  return { entries: {}, removed: {} };
 }
 
 export function emptyDraftState(): WorldDraftState {
@@ -59,6 +85,7 @@ export function emptyDraftState(): WorldDraftState {
     customRooms: {},
     roomPositions: {},
     attachedInstances: {},
+    glyphs: emptyGlyphOverrides(),
   };
 }
 
@@ -72,6 +99,14 @@ function isFiniteNum(v: unknown): v is number {
 
 function isCardinalSide(v: unknown): v is CardinalSide {
   return v === 'N' || v === 'E' || v === 'S' || v === 'W';
+}
+
+function isPaletteGroup(v: unknown): v is PaletteGroupKey {
+  return v === 'terrain' || v === 'walls' || v === 'props' || v === 'spawns';
+}
+
+function isHexColor(v: unknown): v is string {
+  return typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v);
 }
 
 export function loadWorldDrafts(): WorldDraftState {
@@ -161,6 +196,40 @@ export function loadWorldDrafts(): WorldDraftState {
           if (clean.length > 0) base.attachedInstances[pk] = clean;
         }
       }
+      if (parsed.glyphs && typeof parsed.glyphs === 'object') {
+        const gObj = parsed.glyphs as Record<string, unknown>;
+        if (gObj.entries && typeof gObj.entries === 'object') {
+          for (const [ch, val] of Object.entries(gObj.entries as Record<string, unknown>)) {
+            if (ch.length !== 1 || ch === '\n' || ch === '\r') continue;
+            if (!val || typeof val !== 'object') continue;
+            const e = val as Record<string, unknown>;
+            if (
+              typeof e.label === 'string' &&
+              isPaletteGroup(e.group) &&
+              isHexColor(e.bg) &&
+              isHexColor(e.fg)
+            ) {
+              base.glyphs.entries[ch] = {
+                char: ch,
+                label: e.label,
+                group: e.group,
+                bg: e.bg,
+                fg: e.fg,
+                border: isHexColor(e.border) ? e.border : undefined,
+                shortHint: typeof e.shortHint === 'string' ? e.shortHint : undefined,
+                quickInsert: typeof e.quickInsert === 'boolean' ? e.quickInsert : undefined,
+              };
+            }
+          }
+        }
+        if (gObj.removed && typeof gObj.removed === 'object') {
+          for (const [ch, flag] of Object.entries(gObj.removed as Record<string, unknown>)) {
+            if (ch.length === 1 && flag === true) {
+              base.glyphs.removed[ch] = true;
+            }
+          }
+        }
+      }
       return base;
     }
 
@@ -213,7 +282,9 @@ export function persistWorldDrafts(state: WorldDraftState): void {
       Object.keys(state.routeTotals).length === 0 &&
       Object.keys(state.customRooms).length === 0 &&
       Object.keys(state.roomPositions).length === 0 &&
-      Object.keys(state.attachedInstances).length === 0;
+      Object.keys(state.attachedInstances).length === 0 &&
+      Object.keys(state.glyphs.entries).length === 0 &&
+      Object.keys(state.glyphs.removed).length === 0;
     if (empty) {
       window.localStorage.removeItem(STORAGE_KEY_V3);
     } else {

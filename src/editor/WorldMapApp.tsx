@@ -5,6 +5,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
+  ChevronDown,
   Compass,
   FileEdit,
   Hand,
@@ -12,6 +14,7 @@ import {
   Maximize2,
   Minus,
   Move,
+  Palette,
   Plus,
   RotateCcw,
   Search,
@@ -23,13 +26,17 @@ import { ORION_BUILD_LABEL } from '../cartridges/orion/constants';
 import type { AetherCardinalDir } from '../cartridges/orion/types';
 import { AsciiWorldCanvas } from './AsciiWorldCanvas';
 import {
+  emptyGlyphOverrides,
   loadWorldDrafts,
   persistWorldDrafts,
   routeOverrideKey,
   type AttachedInstanceRecord,
+  type GlyphLibraryEntry,
   type WorldDraftState,
 } from './draftStore';
+import { GlyphLibraryEditor } from './GlyphLibraryEditor';
 import type { PanState } from './hooks/usePanZoomGestures';
+import { isBuiltInGlyph } from './palette';
 import { ReplaceRoomPicker, type PickerSelectionResult } from './ReplaceRoomPicker';
 import { RoomTextEditor, type RouteControlItem } from './RoomTextEditor';
 import {
@@ -93,10 +100,13 @@ export function WorldMapApp() {
   const [interactionMode, setInteractionMode] = useState<'pan' | 'move'>('pan');
   const [selectedTarget, setSelectedTarget] = useState<SelectedTarget | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [glyphLibraryOpen, setGlyphLibraryOpen] = useState(false);
   const [jumpOpen, setJumpOpen] = useState(false);
   const [jumpQuery, setJumpQuery] = useState('');
   const [mapPickerMode, setMapPickerMode] = useState<'adjacent' | 'instance' | null>(null);
   const [undoRemoved, setUndoRemoved] = useState<{ key: string; title: string } | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
 
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
   const [panByLayer, setPanByLayer] = useState<Record<WorldLayerId, PanState>>({
@@ -200,7 +210,26 @@ export function WorldMapApp() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
   const handleSwitchLayer = (next: WorldLayerId) => {
+    setMenuOpen(false);
     if (next === activeLayer) return;
     setActiveLayer(next);
     setSelectedTarget(null);
@@ -438,6 +467,67 @@ export function WorldMapApp() {
     });
   };
 
+  const handleSaveGlyph = (entry: GlyphLibraryEntry) => {
+    updateDrafts((prev) => {
+      const nextRemoved = { ...prev.glyphs.removed };
+      delete nextRemoved[entry.char];
+      return {
+        ...prev,
+        glyphs: {
+          entries: { ...prev.glyphs.entries, [entry.char]: entry },
+          removed: nextRemoved,
+        },
+      };
+    });
+  };
+
+  const handleRemoveGlyph = (char: string) => {
+    updateDrafts((prev) => {
+      const nextEntries = { ...prev.glyphs.entries };
+      const nextRemoved = { ...prev.glyphs.removed };
+      delete nextEntries[char];
+      if (isBuiltInGlyph(char)) {
+        nextRemoved[char] = true;
+      }
+      return {
+        ...prev,
+        glyphs: { entries: nextEntries, removed: nextRemoved },
+      };
+    });
+  };
+
+  const handleRestoreGlyph = (char: string) => {
+    updateDrafts((prev) => {
+      if (!(char in prev.glyphs.removed)) return prev;
+      const nextRemoved = { ...prev.glyphs.removed };
+      delete nextRemoved[char];
+      return {
+        ...prev,
+        glyphs: { ...prev.glyphs, removed: nextRemoved },
+      };
+    });
+  };
+
+  const handleResetGlyph = (char: string) => {
+    updateDrafts((prev) => {
+      const nextEntries = { ...prev.glyphs.entries };
+      const nextRemoved = { ...prev.glyphs.removed };
+      delete nextEntries[char];
+      delete nextRemoved[char];
+      return {
+        ...prev,
+        glyphs: { entries: nextEntries, removed: nextRemoved },
+      };
+    });
+  };
+
+  const handleResetGlyphLibrary = () => {
+    updateDrafts((prev) => ({
+      ...prev,
+      glyphs: emptyGlyphOverrides(),
+    }));
+  };
+
   const filteredRooms = useMemo(() => {
     const q = jumpQuery.trim().toLowerCase();
     const sorted = [...layer.rooms].sort((a, b) => a.title.localeCompare(b.title));
@@ -455,19 +545,23 @@ export function WorldMapApp() {
     () => Object.values(drafts.attachedInstances).reduce((sum, list) => sum + list.length, 0),
     [drafts.attachedInstances]
   );
+  const glyphEditsCount =
+    Object.keys(drafts.glyphs.entries).length + Object.keys(drafts.glyphs.removed).length;
   const totalEditsCount =
     Object.keys(drafts.rooms).length +
     removedKeys.length +
     Object.keys(drafts.routeTotals).length +
     Object.keys(drafts.customRooms).length +
     Object.keys(drafts.roomPositions).length +
-    totalAttachedCount;
+    totalAttachedCount +
+    glyphEditsCount;
 
   const layerTabs: Array<{ id: WorldLayerId; label: string }> = [
     { id: 'overworld', label: 'Overworld' },
     { id: 'dungeons', label: 'Dungeons' },
     { id: 'procedural', label: 'Procedural' },
   ];
+  const activeLayerLabel = layerTabs.find((t) => t.id === activeLayer)?.label ?? 'Overworld';
 
   const effectiveInitialGrid = selectedRoom
     ? getEffectiveGridForKey(selectedRoom.key, drafts)
@@ -478,34 +572,86 @@ export function WorldMapApp() {
 
   return (
     <div className="flex flex-col w-screen h-[100dvh] bg-[#0b1117] text-[#e6edf3] overflow-hidden">
-      {/* Compact single-row top bar */}
+      {/* Compact single-row top bar with collapsible Orion menu widget */}
       <header className="flex items-center justify-between gap-2 sm:gap-3 px-3 sm:px-4 h-12 lg:h-11 bg-[#111923] border-b border-[#1e293b] shrink-0 z-20">
-        <span className="hidden md:inline text-sm font-semibold tracking-tight text-[#e6edf3] whitespace-nowrap shrink-0">
-          Orion World Editor
-        </span>
-        <span className="md:hidden text-sm font-semibold tracking-tight text-[#e6edf3] whitespace-nowrap shrink-0">
-          Orion
-        </span>
-
-        <nav
-          className="flex items-center gap-0.5 p-0.5 rounded-md bg-[#0b1117] border border-[#1e293b] shrink-0"
-          aria-label="World layer"
-        >
-          {layerTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleSwitchLayer(tab.id)}
-              className={`px-2.5 sm:px-3 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                activeLayer === tab.id
-                  ? 'bg-[#d99b26] text-[#0b1117]'
-                  : 'text-[#8b9bb0] hover:text-[#e6edf3]'
+        <div className="relative shrink-0" ref={menuContainerRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className={`min-h-[34px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-sm font-semibold tracking-tight transition-colors whitespace-nowrap ${
+              menuOpen
+                ? 'border-[#d99b26]/70 bg-[#172130] text-[#e6edf3]'
+                : 'border-[#1e293b] bg-[#0b1117] text-[#e6edf3] hover:border-[#d99b26]/60'
+            }`}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+          >
+            <span className="hidden md:inline">Orion World Editor</span>
+            <span className="md:hidden">Orion</span>
+            <span className="text-xs font-medium text-[#8b9bb0]">· {activeLayerLabel}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-[#d99b26] transition-transform duration-150 ${
+                menuOpen ? 'rotate-180' : ''
               }`}
+            />
+          </button>
+
+          {menuOpen && (
+            <nav
+              className="absolute left-0 top-[calc(100%+6px)] w-52 rounded-lg border border-[#1e293b] bg-[#111923] shadow-2xl py-1.5 z-40"
+              role="menu"
+              aria-label="Workspace views"
             >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">
+                Map Layers
+              </div>
+              {layerTabs.map((tab) => {
+                const isActive = activeLayer === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleSwitchLayer(tab.id)}
+                    className={`w-full px-3 py-2 flex items-center justify-between text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#d99b26]/15 text-[#f3cf82]'
+                        : 'text-[#cbd5e1] hover:bg-[#1a2533] hover:text-[#e6edf3]'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {isActive && <Check className="w-3.5 h-3.5 text-[#d99b26]" />}
+                  </button>
+                );
+              })}
+
+              <div className="my-1.5 border-t border-[#1e293b]" />
+
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#64748b]">
+                Tools
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setGlyphLibraryOpen(true);
+                }}
+                className="w-full px-3 py-2 flex items-center justify-between text-xs font-medium text-[#cbd5e1] hover:bg-[#1a2533] hover:text-[#e6edf3] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Palette className="w-3.5 h-3.5 text-[#d99b26]" />
+                  Glyph Library
+                </span>
+                {glyphEditsCount > 0 && (
+                  <span className="text-[10px] font-semibold text-[#d99b26] tabular-nums">
+                    {glyphEditsCount}
+                  </span>
+                )}
+              </button>
+            </nav>
+          )}
+        </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {activeLayer !== 'procedural' && (
@@ -571,6 +717,7 @@ export function WorldMapApp() {
           selectedRoomKey={selectedRoom?.key ?? null}
           selectedRoomCoord={selectedRoom?.coord ?? null}
           interactionMode={activeLayer === 'procedural' ? 'pan' : interactionMode}
+          glyphOverrides={drafts.glyphs}
           setPan={setPan}
           setZoom={setZoom}
           onSelectRoom={(room) =>
@@ -886,7 +1033,22 @@ export function WorldMapApp() {
           onResetPosition={handleResetPosition}
           onAddAdjacentRoom={handleAddAdjacentRoom}
           onAttachInstance={handleAttachInstance}
+          onOpenGlyphLibrary={() => setGlyphLibraryOpen(true)}
+          shortcutsDisabled={glyphLibraryOpen}
           onClose={() => setEditorOpen(false)}
+        />
+      )}
+
+      {/* ASCII Glyph Library editor modal */}
+      {glyphLibraryOpen && (
+        <GlyphLibraryEditor
+          glyphs={drafts.glyphs}
+          onSaveGlyph={handleSaveGlyph}
+          onRemoveGlyph={handleRemoveGlyph}
+          onRestoreGlyph={handleRestoreGlyph}
+          onResetGlyph={handleResetGlyph}
+          onResetLibrary={handleResetGlyphLibrary}
+          onClose={() => setGlyphLibraryOpen(false)}
         />
       )}
     </div>

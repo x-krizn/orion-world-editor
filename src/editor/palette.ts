@@ -81,13 +81,122 @@ export const ENEMY_ROLE_CHARS = ['E', 'W', 'p', 'K', 'o', 's', 'N'] as const;
 
 export const ENEMY_ROLE_SET = new Set<string>(ENEMY_ROLE_CHARS);
 
-export function getCellVisual(char: string, tileDef?: TileDefinition): CellVisual {
+export const DEFAULT_QUICK_CHARS = [
+  '#',
+  '.',
+  ',',
+  ':',
+  ';',
+  '~',
+  'P',
+  '/',
+  'G',
+  'C',
+  'V',
+  'L',
+  'A',
+  'E',
+  'K',
+  'o',
+  'N',
+] as const;
+
+const DEFAULT_QUICK_CHAR_SET = new Set<string>(DEFAULT_QUICK_CHARS);
+
+export interface ResolvedGlyphItem {
+  char: string;
+  bg: string;
+  fg: string;
+  border?: string;
+  group: PaletteGroup;
+  label: string;
+  shortHint?: string;
+  quickInsert: boolean;
+  source: 'builtin' | 'modified' | 'custom';
+}
+
+export interface GlyphOverridesLike {
+  entries: Record<
+    string,
+    {
+      char: string;
+      label: string;
+      group: PaletteGroup;
+      bg: string;
+      fg: string;
+      border?: string;
+      shortHint?: string;
+      quickInsert?: boolean;
+    }
+  >;
+  removed: Record<string, true>;
+}
+
+export const PALETTE_ORDER: Record<PaletteGroup, string[]> = {
+  terrain: ['.', ',', ':', ';', '/', '~', '_'],
+  walls: ['#', 'P', '%', 'G', 'M'],
+  props: ['D', 'S', 'C', 'V', 'L', 'T', 'l', 'H', 'A', 'Q', '@', '=', 'F', '^', '1', '2', '3', '!'],
+  spawns: ['E', 'W', 'p', 'K', 'o', 's', 'N'],
+};
+
+export const PALETTE_GROUP_ORDER: PaletteGroup[] = ['terrain', 'walls', 'props', 'spawns'];
+
+export const PALETTE_GROUP_LABELS: Record<PaletteGroup, string> = {
+  terrain: 'Terrain',
+  walls: 'Walls & Doors',
+  props: 'Props',
+  spawns: 'Spawns',
+};
+
+export function isBuiltInGlyph(char: string): boolean {
+  return Object.prototype.hasOwnProperty.call(CHAR_VISUALS, char);
+}
+
+export function getBuiltInGlyphItem(char: string): ResolvedGlyphItem | null {
+  const base = CHAR_VISUALS[char];
+  if (!base) return null;
+  return {
+    char,
+    ...base,
+    quickInsert: DEFAULT_QUICK_CHAR_SET.has(char),
+    source: 'builtin',
+  };
+}
+
+export function getCellVisual(
+  char: string,
+  tileDef?: TileDefinition,
+  glyphOverrides?: GlyphOverridesLike
+): CellVisual {
+  if (glyphOverrides?.removed?.[char]) {
+    return { char, ...UNKNOWN_VISUAL };
+  }
+  const override = glyphOverrides?.entries?.[char];
+  if (override) {
+    return {
+      char,
+      bg: override.bg,
+      fg: override.fg,
+      border: override.border || undefined,
+      group: override.group,
+      label: override.label,
+      shortHint: override.shortHint,
+    };
+  }
   const base = CHAR_VISUALS[char];
   if (base) {
     return { char, ...base };
   }
   if (tileDef) {
-    const group: PaletteGroup = tileDef.solid ? 'walls' : tileDef.type === 'floor' || tileDef.isMud || tileDef.isWater || tileDef.isChasm || tileDef.isStair ? 'terrain' : 'props';
+    const group: PaletteGroup = tileDef.solid
+      ? 'walls'
+      : tileDef.type === 'floor' ||
+          tileDef.isMud ||
+          tileDef.isWater ||
+          tileDef.isChasm ||
+          tileDef.isStair
+        ? 'terrain'
+        : 'props';
     return {
       char,
       bg: group === 'walls' ? '#2d3748' : group === 'terrain' ? '#222831' : '#262d3d',
@@ -101,16 +210,88 @@ export function getCellVisual(char: string, tileDef?: TileDefinition): CellVisua
   return { char, ...UNKNOWN_VISUAL };
 }
 
-export const PALETTE_ORDER: Record<PaletteGroup, string[]> = {
-  terrain: ['.', ',', ':', ';', '/', '~', '_'],
-  walls: ['#', 'P', '%', 'G', 'M'],
-  props: ['D', 'S', 'C', 'V', 'L', 'T', 'l', 'H', 'A', 'Q', '@', '=', 'F', '^', '1', '2', '3', '!'],
-  spawns: ['E', 'W', 'p', 'K', 'o', 's', 'N'],
-};
+export function getEffectiveGlyphList(glyphOverrides?: GlyphOverridesLike): ResolvedGlyphItem[] {
+  const items: ResolvedGlyphItem[] = [];
+  const seen = new Set<string>();
 
-export const PALETTE_GROUP_LABELS: Record<PaletteGroup, string> = {
-  terrain: 'Terrain',
-  walls: 'Walls & Doors',
-  props: 'Props',
-  spawns: 'Spawns',
-};
+  for (const group of PALETTE_GROUP_ORDER) {
+    for (const ch of PALETTE_ORDER[group]) {
+      seen.add(ch);
+      if (glyphOverrides?.removed?.[ch]) continue;
+      const override = glyphOverrides?.entries?.[ch];
+      if (override) {
+        items.push({
+          char: ch,
+          bg: override.bg,
+          fg: override.fg,
+          border: override.border || undefined,
+          group: override.group,
+          label: override.label,
+          shortHint: override.shortHint,
+          quickInsert: override.quickInsert ?? DEFAULT_QUICK_CHAR_SET.has(ch),
+          source: 'modified',
+        });
+      } else {
+        const base = CHAR_VISUALS[ch];
+        if (base) {
+          items.push({
+            char: ch,
+            ...base,
+            quickInsert: DEFAULT_QUICK_CHAR_SET.has(ch),
+            source: 'builtin',
+          });
+        }
+      }
+    }
+  }
+
+  if (glyphOverrides?.entries) {
+    for (const [ch, entry] of Object.entries(glyphOverrides.entries)) {
+      if (seen.has(ch) || glyphOverrides.removed?.[ch]) continue;
+      items.push({
+        char: ch,
+        bg: entry.bg,
+        fg: entry.fg,
+        border: entry.border || undefined,
+        group: entry.group,
+        label: entry.label,
+        shortHint: entry.shortHint,
+        quickInsert: entry.quickInsert ?? true,
+        source: 'custom',
+      });
+    }
+  }
+
+  return items;
+}
+
+export function getRemovedBuiltInGlyphs(glyphOverrides?: GlyphOverridesLike): ResolvedGlyphItem[] {
+  if (!glyphOverrides?.removed) return [];
+  const out: ResolvedGlyphItem[] = [];
+  for (const ch of Object.keys(glyphOverrides.removed)) {
+    const base = getBuiltInGlyphItem(ch);
+    if (base) out.push(base);
+  }
+  return out;
+}
+
+export function getQuickInsertGlyphs(glyphOverrides?: GlyphOverridesLike): ResolvedGlyphItem[] {
+  const all = getEffectiveGlyphList(glyphOverrides);
+  const byChar = new Map(all.map((g) => [g.char, g]));
+  const result: ResolvedGlyphItem[] = [];
+  const added = new Set<string>();
+
+  for (const ch of DEFAULT_QUICK_CHARS) {
+    const item = byChar.get(ch);
+    if (item && item.quickInsert) {
+      result.push(item);
+      added.add(ch);
+    }
+  }
+  for (const item of all) {
+    if (!added.has(item.char) && item.quickInsert) {
+      result.push(item);
+    }
+  }
+  return result;
+}
