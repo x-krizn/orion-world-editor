@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   Compass,
+  Database,
   FileEdit,
   Hand,
   Link2,
@@ -26,6 +27,7 @@ import { ORION_BUILD_LABEL } from '../cartridges/orion/constants';
 import type { AetherCardinalDir } from '../cartridges/orion/types';
 import { AsciiWorldCanvas } from './AsciiWorldCanvas';
 import {
+  emptyDraftState,
   emptyGlyphOverrides,
   loadWorldDrafts,
   persistWorldDrafts,
@@ -34,6 +36,7 @@ import {
   type GlyphLibraryEntry,
   type WorldDraftState,
 } from './draftStore';
+import { GameDataModal } from './GameDataModal';
 import { GlyphLibraryEditor } from './GlyphLibraryEditor';
 import type { PanState } from './hooks/usePanZoomGestures';
 import { isBuiltInGlyph } from './palette';
@@ -102,6 +105,7 @@ export function WorldMapApp() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [glyphLibraryOpen, setGlyphLibraryOpen] = useState(false);
+  const [gameDataOpen, setGameDataOpen] = useState(false);
   const [jumpOpen, setJumpOpen] = useState(false);
   const [jumpQuery, setJumpQuery] = useState('');
   const [mapPickerMode, setMapPickerMode] = useState<'adjacent' | 'instance' | null>(null);
@@ -528,6 +532,21 @@ export function WorldMapApp() {
     }));
   };
 
+  const handleReplaceAllDrafts = (next: WorldDraftState) => {
+    setDrafts(next);
+    persistWorldDrafts(next);
+    setUndoRemoved(null);
+  };
+
+  const handleClearAllDrafts = () => {
+    const empty = emptyDraftState();
+    setDrafts(empty);
+    persistWorldDrafts(empty);
+    setUndoRemoved(null);
+    setEditorOpen(false);
+    setSelectedTarget(null);
+  };
+
   const filteredRooms = useMemo(() => {
     const q = jumpQuery.trim().toLowerCase();
     const sorted = [...layer.rooms].sort((a, b) => a.title.localeCompare(b.title));
@@ -646,6 +665,25 @@ export function WorldMapApp() {
                 {glyphEditsCount > 0 && (
                   <span className="text-[10px] font-semibold text-[#d99b26] tabular-nums">
                     {glyphEditsCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setGameDataOpen(true);
+                }}
+                className="w-full px-3 py-2 flex items-center justify-between text-xs font-medium text-[#cbd5e1] hover:bg-[#1a2533] hover:text-[#e6edf3] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Database className="w-3.5 h-3.5 text-[#38bdf8]" />
+                  Game Data
+                </span>
+                {totalEditsCount > 0 && (
+                  <span className="text-[10px] font-semibold text-[#38bdf8] tabular-nums">
+                    {totalEditsCount}
                   </span>
                 )}
               </button>
@@ -1034,7 +1072,7 @@ export function WorldMapApp() {
           onAddAdjacentRoom={handleAddAdjacentRoom}
           onAttachInstance={handleAttachInstance}
           onOpenGlyphLibrary={() => setGlyphLibraryOpen(true)}
-          shortcutsDisabled={glyphLibraryOpen}
+          shortcutsDisabled={glyphLibraryOpen || gameDataOpen}
           onClose={() => setEditorOpen(false)}
         />
       )}
@@ -1049,6 +1087,16 @@ export function WorldMapApp() {
           onResetGlyph={handleResetGlyph}
           onResetLibrary={handleResetGlyphLibrary}
           onClose={() => setGlyphLibraryOpen(false)}
+        />
+      )}
+
+      {/* Game Data manager modal (import from repo, import local, export download) */}
+      {gameDataOpen && (
+        <GameDataModal
+          drafts={drafts}
+          onReplaceDrafts={handleReplaceAllDrafts}
+          onClearAllDrafts={handleClearAllDrafts}
+          onClose={() => setGameDataOpen(false)}
         />
       )}
     </div>
