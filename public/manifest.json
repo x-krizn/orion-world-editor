@@ -1,7 +1,7 @@
 {
   "name": "Orion World Editor",
   "short_name": "Orion Editor",
-  "description": "Standalone world authoring utility for Project Orion featuring a color-coded ASCII room grid editor, topology and chunk layout planner, live world audit, and TypeScript module export.",
+  "description": "Standalone ASCII world editor for Project Orion featuring stitched Overworld, Dungeons, and Procedural layers, live bordering room ASCII seams, drag-to-move rooms, adjacent room placement, and attached instances.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",

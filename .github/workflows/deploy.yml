@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Run typecheck
+        run: npm run lint
+
       - name: Build application
         run: npm run build
 
@@ -43,8 +46,13 @@ jobs:
         run: |
           touch dist/.nojekyll
           test -s dist/index.html
+          test -s dist/manifest.json
           test -d dist/assets && [ -n "$(ls -A dist/assets)" ]
+          test ! -e dist/assets/aistudio
           test -s dist/wiki/index.json
+          test -s dist/fonts/UnifontExMono.woff2
+          test -s dist/fonts/UnifontExMono.css
+          test -s dist/fonts/LICENSE
           node --input-type=module -e '
             import fs from "node:fs";
             import path from "node:path";
@@ -59,6 +67,18 @@ jobs:
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
             if (pkg.version !== expectedVersion) {
               console.error(`Version mismatch: package.json=${pkg.version} vs ORION_BUILD_VERSION=${expectedVersion}`);
+              process.exit(1);
+            }
+
+            const html = fs.readFileSync("dist/index.html", "utf8");
+            for (const req of ["./fonts/UnifontExMono.css", "./manifest.json", "./assets/"]) {
+              if (!html.includes(req)) {
+                console.error(`dist/index.html is missing expected relative path: ${req}`);
+                process.exit(1);
+              }
+            }
+            if (/(?:href|src)=["\x27]\/(?:assets|fonts|manifest\.json|wiki)/.test(html)) {
+              console.error("dist/index.html contains a root-absolute asset path that breaks github.io/<repo>/ subpaths");
               process.exit(1);
             }
 
@@ -84,7 +104,7 @@ jobs:
             if (process.env.GITHUB_STEP_SUMMARY) {
               fs.appendFileSync(
                 process.env.GITHUB_STEP_SUMMARY,
-                `### GitHub Pages Artifact Verified\n- **Build Version:** \`${payload.label}\`\n- **Commit:** \`${payload.commit}\`\n- **Branch/Ref:** \`${payload.ref}\`\n- **Built At:** \`${payload.builtAt}\`\n`
+                `### GitHub Pages Artifact Verified\n- **Build Version:** \`${payload.label}\`\n- **Commit:** \`${payload.commit}\`\n- **Branch/Ref:** \`${payload.ref}\`\n- **Built At:** \`${payload.builtAt}\`\n- **Sub-pages:** Editor (\`./\`), Code Wiki (\`./wiki/\`)\n- **Checks:** Typecheck, relative subpath links, version parity, bundled UnifontExMono + GPLv2 license, no stray uploads\n`
               );
             }
           '
