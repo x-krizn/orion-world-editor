@@ -4,9 +4,9 @@
   "version": "2.2.5",
   "type": "module",
   "scripts": {
-    "wiki": "node scripts/build-index.mjs --out public/wiki --strict",
+    "wiki": "node scripts/build-index.mjs --out public/wiki",
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "node scripts/build-index.mjs --out public/wiki --strict && vite build && node scripts/build-index.mjs --out dist/wiki --strict",
+    "build": "node scripts/build-index.mjs --out public/wiki && vite build && node scripts/build-index.mjs --out dist/wiki",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",

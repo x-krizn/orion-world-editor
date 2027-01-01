@@ -1,0 +1,8 @@
+/* UnifontExMono (GPLv2, see ./LICENSE). Served locally for offline & subpath-safe GitHub Pages use. */
+@font-face {
+  font-family: 'UnifontExMono';
+  src: url('./UnifontExMono.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

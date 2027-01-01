@@ -3,181 +3,229 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { DiffEntry, DraftOverlay, EditorUiPrefs, WorldSnapshot } from './types';
-import { globalIdFromRoomKey, isGlobalRoomKey } from './worldSnapshot';
+const STORAGE_KEY_V3 = 'orion-ascii-world-drafts-v3';
+const STORAGE_KEY_V2 = 'orion-ascii-world-drafts-v2';
+const STORAGE_KEY_V1 = 'orion-ascii-world-drafts-v1';
 
-export const DRAFT_STORAGE_KEY = 'orion_world_editor_draft_v1';
-export const UI_PREFS_STORAGE_KEY = 'orion_world_editor_ui_v1';
-export const MAX_HISTORY_ENTRIES = 50;
+export type CardinalSide = 'N' | 'E' | 'S' | 'W';
 
-export function createEmptyDraft(): DraftOverlay {
+export interface RoomPositionOverride {
+  x: number;
+  y: number;
+}
+
+export interface CustomRoomRecord {
+  key: string;
+  title: string;
+  regionLabel: string;
+  layer: 'overworld' | 'dungeons';
+  x: number;
+  y: number;
+  grid: string[];
+}
+
+export interface AttachedInstanceRecord {
+  id: string;
+  parentKey: string;
+  targetKey: string;
+  title: string;
+  kind: 'instance' | 'dungeon' | 'room';
+  side: CardinalSide;
+  triggerChar: string;
+  offsetX?: number;
+  offsetY?: number;
+}
+
+export interface WorldDraftState {
+  /** Overrides for authored rooms (`coord`), global templates (`global:...`), bog chunks, landmarks, stair prefabs (`stair:...`), and custom rooms. */
+  rooms: Record<string, string[]>;
+  /** Soft-removed room keys hidden from stitched map layers. */
+  removed: Record<string, true>;
+  /** Generated room count overrides keyed by `${coord}:${dir}` (0..8). */
+  routeTotals: Record<string, number>;
+  /** User-added rooms placed on Overworld or Dungeons layers. */
+  customRooms: Record<string, CustomRoomRecord>;
+  /** Exact logical world tile positions `(x, y)` for dragged authored or template rooms. */
+  roomPositions: Record<string, RoomPositionOverride>;
+  /** Instances / dungeons / arenas attached to parent rooms. */
+  attachedInstances: Record<string, AttachedInstanceRecord[]>;
+}
+
+export function emptyDraftState(): WorldDraftState {
   return {
-    version: 1,
-    updatedAt: new Date().toISOString(),
     rooms: {},
-    maps: {},
-    areas: {},
-    regions: {},
-    biomes: {},
+    removed: {},
+    routeTotals: {},
+    customRooms: {},
+    roomPositions: {},
+    attachedInstances: {},
   };
 }
 
-function isPlainObject(val: unknown): val is Record<string, unknown> {
-  return typeof val === 'object' && val !== null && !Array.isArray(val);
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((line) => typeof line === 'string');
 }
 
-export function validateDraftOverlay(raw: unknown): { draft?: DraftOverlay; error?: string } {
-  if (!isPlainObject(raw)) {
-    return { error: 'Backup file must be a JSON object.' };
-  }
-  if (typeof raw.version !== 'number') {
-    return { error: 'Missing numeric draft version field.' };
-  }
-  const rooms = isPlainObject(raw.rooms) ? raw.rooms : {};
-  const maps = isPlainObject(raw.maps) ? raw.maps : {};
-  const areas = isPlainObject(raw.areas) ? raw.areas : {};
-  const regions = isPlainObject(raw.regions) ? raw.regions : {};
-  const biomes = isPlainObject(raw.biomes) ? raw.biomes : {};
-
-  return {
-    draft: {
-      version: raw.version,
-      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
-      rooms: rooms as DraftOverlay['rooms'],
-      maps: maps as DraftOverlay['maps'],
-      areas: areas as DraftOverlay['areas'],
-      regions: regions as DraftOverlay['regions'],
-      biomes: biomes as DraftOverlay['biomes'],
-    },
-  };
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
 }
 
-export function loadDraftFromStorage(): DraftOverlay {
-  if (typeof window === 'undefined') return createEmptyDraft();
+function isCardinalSide(v: unknown): v is CardinalSide {
+  return v === 'N' || v === 'E' || v === 'S' || v === 'W';
+}
+
+export function loadWorldDrafts(): WorldDraftState {
   try {
-    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
-    if (!raw) return createEmptyDraft();
-    const parsed = JSON.parse(raw);
-    const result = validateDraftOverlay(parsed);
-    return result.draft ?? createEmptyDraft();
-  } catch {
-    return createEmptyDraft();
-  }
-}
+    const rawV3 = window.localStorage.getItem(STORAGE_KEY_V3);
+    if (rawV3) {
+      const parsed = JSON.parse(rawV3) as Record<string, unknown>;
+      const base = emptyDraftState();
 
-export function saveDraftToStorage(draft: DraftOverlay): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
-  } catch {
-    // Storage quota exceeded or disabled — ignore gracefully; UI still keeps draft in memory
-  }
-}
-
-export function loadUiPrefs(): EditorUiPrefs {
-  const defaults: EditorUiPrefs = {
-    routeNodePositions: {},
-    explorerCollapsed: false,
-    inspectorCollapsed: false,
-  };
-  if (typeof window === 'undefined') return defaults;
-  try {
-    const raw = window.localStorage.getItem(UI_PREFS_STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
-    if (!isPlainObject(parsed)) return defaults;
-    return {
-      routeNodePositions: isPlainObject(parsed.routeNodePositions)
-        ? (parsed.routeNodePositions as EditorUiPrefs['routeNodePositions'])
-        : {},
-      explorerCollapsed: Boolean(parsed.explorerCollapsed),
-      inspectorCollapsed: Boolean(parsed.inspectorCollapsed),
-    };
-  } catch {
-    return defaults;
-  }
-}
-
-export function saveUiPrefs(prefs: EditorUiPrefs): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
-  } catch {
-    // Ignore
-  }
-}
-
-function stableEqual(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/**
- * Computes the list of created, modified, and deleted entities comparing the active draft against baseline.
- */
-export function computeDraftDiff(baseline: WorldSnapshot, draft: DraftOverlay): DiffEntry[] {
-  const out: DiffEntry[] = [];
-
-  for (const [key, val] of Object.entries(draft.rooms)) {
-    const baseRoom = isGlobalRoomKey(key)
-      ? baseline.globalRooms[globalIdFromRoomKey(key)]
-      : baseline.localRooms[key];
-    if (val === null) {
-      if (baseRoom) {
-        out.push({ kind: 'room', key, label: `${baseRoom.coord} · ${baseRoom.title}`, status: 'deleted' });
+      if (parsed.rooms && typeof parsed.rooms === 'object') {
+        for (const [k, v] of Object.entries(parsed.rooms as Record<string, unknown>)) {
+          if (isStringArray(v)) base.rooms[k] = v;
+        }
       }
-    } else if (!baseRoom) {
-      out.push({ kind: 'room', key, label: `${val.coord} · ${val.title}`, status: 'added' });
-    } else if (!stableEqual(val, baseRoom)) {
-      out.push({ kind: 'room', key, label: `${val.coord} · ${val.title}`, status: 'modified' });
+      if (parsed.removed && typeof parsed.removed === 'object') {
+        for (const [k, v] of Object.entries(parsed.removed as Record<string, unknown>)) {
+          if (v === true) base.removed[k] = true;
+        }
+      }
+      if (parsed.routeTotals && typeof parsed.routeTotals === 'object') {
+        for (const [k, v] of Object.entries(parsed.routeTotals as Record<string, unknown>)) {
+          if (isFiniteNum(v) && v >= 0 && v <= 8) {
+            base.routeTotals[k] = Math.round(v);
+          }
+        }
+      }
+      if (parsed.customRooms && typeof parsed.customRooms === 'object') {
+        for (const [k, v] of Object.entries(parsed.customRooms as Record<string, unknown>)) {
+          if (!v || typeof v !== 'object') continue;
+          const r = v as Record<string, unknown>;
+          if (
+            typeof r.key === 'string' &&
+            typeof r.title === 'string' &&
+            (r.layer === 'overworld' || r.layer === 'dungeons') &&
+            isFiniteNum(r.x) &&
+            isFiniteNum(r.y) &&
+            isStringArray(r.grid)
+          ) {
+            base.customRooms[k] = {
+              key: r.key,
+              title: r.title,
+              regionLabel: typeof r.regionLabel === 'string' ? r.regionLabel : 'Custom Room',
+              layer: r.layer,
+              x: Math.round(r.x),
+              y: Math.round(r.y),
+              grid: r.grid,
+            };
+          }
+        }
+      }
+      if (parsed.roomPositions && typeof parsed.roomPositions === 'object') {
+        for (const [k, v] of Object.entries(parsed.roomPositions as Record<string, unknown>)) {
+          if (!v || typeof v !== 'object') continue;
+          const p = v as Record<string, unknown>;
+          if (isFiniteNum(p.x) && isFiniteNum(p.y)) {
+            base.roomPositions[k] = { x: Math.round(p.x), y: Math.round(p.y) };
+          }
+        }
+      }
+      if (parsed.attachedInstances && typeof parsed.attachedInstances === 'object') {
+        for (const [pk, list] of Object.entries(parsed.attachedInstances as Record<string, unknown>)) {
+          if (!Array.isArray(list)) continue;
+          const clean: AttachedInstanceRecord[] = [];
+          for (const item of list) {
+            if (!item || typeof item !== 'object') continue;
+            const inst = item as Record<string, unknown>;
+            if (
+              typeof inst.id === 'string' &&
+              typeof inst.targetKey === 'string' &&
+              typeof inst.title === 'string' &&
+              (inst.kind === 'instance' || inst.kind === 'dungeon' || inst.kind === 'room') &&
+              isCardinalSide(inst.side)
+            ) {
+              clean.push({
+                id: inst.id,
+                parentKey: pk,
+                targetKey: inst.targetKey,
+                title: inst.title,
+                kind: inst.kind,
+                side: inst.side,
+                triggerChar: typeof inst.triggerChar === 'string' && inst.triggerChar ? inst.triggerChar[0] : '@',
+                offsetX: isFiniteNum(inst.offsetX) ? Math.round(inst.offsetX) : undefined,
+                offsetY: isFiniteNum(inst.offsetY) ? Math.round(inst.offsetY) : undefined,
+              });
+            }
+          }
+          if (clean.length > 0) base.attachedInstances[pk] = clean;
+        }
+      }
+      return base;
     }
-  }
 
-  for (const [id, val] of Object.entries(draft.maps)) {
-    const base = baseline.maps[id];
-    if (val === null && base) out.push({ kind: 'map', key: id, label: `${id} · ${base.name}`, status: 'deleted' });
-    else if (val && !base) out.push({ kind: 'map', key: id, label: `${id} · ${val.name}`, status: 'added' });
-    else if (val && base && !stableEqual(val, base)) out.push({ kind: 'map', key: id, label: `${id} · ${val.name}`, status: 'modified' });
-  }
+    // Backwards-compatible migration from v2
+    const rawV2 = window.localStorage.getItem(STORAGE_KEY_V2);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Record<string, unknown>;
+      const base = emptyDraftState();
+      if (parsed.rooms && typeof parsed.rooms === 'object') {
+        for (const [k, v] of Object.entries(parsed.rooms as Record<string, unknown>)) {
+          if (isStringArray(v)) base.rooms[k] = v;
+        }
+      }
+      if (parsed.removed && typeof parsed.removed === 'object') {
+        for (const [k, v] of Object.entries(parsed.removed as Record<string, unknown>)) {
+          if (v === true) base.removed[k] = true;
+        }
+      }
+      if (parsed.routeTotals && typeof parsed.routeTotals === 'object') {
+        for (const [k, v] of Object.entries(parsed.routeTotals as Record<string, unknown>)) {
+          if (isFiniteNum(v) && v >= 0 && v <= 8) base.routeTotals[k] = Math.round(v);
+        }
+      }
+      return base;
+    }
 
-  for (const [id, val] of Object.entries(draft.areas)) {
-    const base = baseline.areas[id];
-    if (val === null && base) out.push({ kind: 'area', key: id, label: `${id} · ${base.name}`, status: 'deleted' });
-    else if (val && !base) out.push({ kind: 'area', key: id, label: `${id} · ${val.name}`, status: 'added' });
-    else if (val && base && !stableEqual(val, base)) out.push({ kind: 'area', key: id, label: `${id} · ${val.name}`, status: 'modified' });
+    // Backwards-compatible migration from v1
+    const rawV1 = window.localStorage.getItem(STORAGE_KEY_V1);
+    if (rawV1) {
+      const parsed = JSON.parse(rawV1) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const base = emptyDraftState();
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          if (isStringArray(v)) base.rooms[k] = v;
+        }
+        return base;
+      }
+    }
+  } catch {
+    // Ignore storage errors
   }
-
-  for (const [id, val] of Object.entries(draft.regions)) {
-    const base = baseline.regions[id];
-    if (val === null && base) out.push({ kind: 'region', key: id, label: `${id} · ${base.name}`, status: 'deleted' });
-    else if (val && !base) out.push({ kind: 'region', key: id, label: `${id} · ${val.name}`, status: 'added' });
-    else if (val && base && !stableEqual(val, base)) out.push({ kind: 'region', key: id, label: `${id} · ${val.name}`, status: 'modified' });
-  }
-
-  for (const [id, val] of Object.entries(draft.biomes)) {
-    const base = baseline.biomes[id];
-    if (val === null && base) out.push({ kind: 'biome', key: id, label: `${id} · ${base.name}`, status: 'deleted' });
-    else if (val && !base) out.push({ kind: 'biome', key: id, label: `${id} · ${val.name}`, status: 'added' });
-    else if (val && base && !stableEqual(val, base)) out.push({ kind: 'biome', key: id, label: `${id} · ${val.name}`, status: 'modified' });
-  }
-
-  return out;
+  return emptyDraftState();
 }
 
-export function isEntityModified(
-  draft: DraftOverlay,
-  kind: DiffEntry['kind'],
-  key: string
-): boolean {
-  if (kind === 'room') return key in draft.rooms;
-  if (kind === 'map') return key in draft.maps;
-  if (kind === 'area') return key in draft.areas;
-  if (kind === 'region') return key in draft.regions;
-  return key in draft.biomes;
+export function persistWorldDrafts(state: WorldDraftState): void {
+  try {
+    const empty =
+      Object.keys(state.rooms).length === 0 &&
+      Object.keys(state.removed).length === 0 &&
+      Object.keys(state.routeTotals).length === 0 &&
+      Object.keys(state.customRooms).length === 0 &&
+      Object.keys(state.roomPositions).length === 0 &&
+      Object.keys(state.attachedInstances).length === 0;
+    if (empty) {
+      window.localStorage.removeItem(STORAGE_KEY_V3);
+    } else {
+      window.localStorage.setItem(STORAGE_KEY_V3, JSON.stringify(state));
+    }
+    window.localStorage.removeItem(STORAGE_KEY_V2);
+    window.localStorage.removeItem(STORAGE_KEY_V1);
+  } catch {
+    // Ignore quota or private-mode errors
+  }
 }
 
-export function oppositeDir(dir: 'N' | 'S' | 'E' | 'W'): 'N' | 'S' | 'E' | 'W' {
-  if (dir === 'N') return 'S';
-  if (dir === 'S') return 'N';
-  if (dir === 'E') return 'W';
-  return 'E';
+export function routeOverrideKey(coord: string, dir: string): string {
+  return `${coord}:${dir}`;
 }

@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { SoundSystem } from '../../../engine/core/soundSystem';
+/** Opaque placeholder kept so world types stay decoupled from runtime audio. */
+export type SoundSystem = unknown;
 import type {
   Base64SpriteConfig,
   DamageFamily,
